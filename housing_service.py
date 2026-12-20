@@ -310,32 +310,77 @@ def run_housing_etl(
     return clean, report
 
 
+def _positive_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError(f"{name} must be an integer, got {type(value).__name__}")
+    if int(value) < 1:
+        raise ValueError(f"{name} must be >= 1, got {value}")
+    return int(value)
+
+
+def _read_only_connection(db_path: Path) -> closing[sqlite3.Connection]:
+    path = Path(db_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"SQLite database not found: {path}")
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    return closing(sqlite3.connect(uri, uri=True))
+
+
 def query_all_listings(db_path: Path) -> pd.DataFrame:
     """Task 2a: Return all clean listings joined with neighborhood `zone` from SQLite."""
-    # TODO (Task 2a): INNER JOIN listings l + areas a ON l.area_id = a.area_id
-    # Hint:
-    #   Select l.listing_id, l.title, a.area_name, a.zone, l.bedrooms, l.baths, l.sqft, l.price_crore, l.year_built
-    #   Order by l.listing_id ASC and return pd.read_sql_query(sql, conn).
-    raise NotImplementedError("Task 2a: Implement query_all_listings() in housing_service.py")
+    sql = """
+        SELECT
+            l.listing_id,
+            l.title,
+            a.area_name,
+            a.zone,
+            l.bedrooms,
+            l.baths,
+            l.sqft,
+            l.price_crore,
+            l.year_built
+        FROM listings AS l
+        INNER JOIN areas AS a ON l.area_id = a.area_id
+        ORDER BY l.listing_id ASC
+    """
+    with _read_only_connection(db_path) as conn:
+        return pd.read_sql_query(sql, conn)
 
 
 def query_area_summary(db_path: Path, min_listings: int = 1) -> pd.DataFrame:
     """Task 2b: INNER JOIN + GROUP BY + parameterized HAVING COUNT(l.listing_id) >= ?."""
-    # TODO (Task 2b): Summarize listings count, ROUND(AVG(l.price_crore), 2), and ROUND(AVG(l.sqft), 0) per area
-    # Hint:
-    #   GROUP BY a.area_name, a.zone
-    #   HAVING COUNT(l.listing_id) >= ?   (pass params=(min_listings,) — never f-strings!)
-    #   ORDER BY avg_price_crore DESC
-    raise NotImplementedError("Task 2b: Implement query_area_summary() in housing_service.py")
+    min_listings = _positive_int(min_listings, "min_listings")
+    sql = """
+        SELECT
+            a.area_name,
+            a.zone,
+            COUNT(l.listing_id) AS listing_count,
+            ROUND(AVG(l.price_crore), 2) AS avg_price_crore,
+            ROUND(AVG(l.sqft), 0) AS avg_sqft
+        FROM listings AS l
+        INNER JOIN areas AS a ON l.area_id = a.area_id
+        GROUP BY a.area_name, a.zone
+        HAVING COUNT(l.listing_id) >= ?
+        ORDER BY avg_price_crore DESC, a.area_name ASC
+    """
+    with _read_only_connection(db_path) as conn:
+        return pd.read_sql_query(sql, conn, params=(min_listings,))
 
 
 def query_empty_areas(db_path: Path) -> pd.DataFrame:
     """Task 2c: LEFT JOIN + WHERE l.listing_id IS NULL to find areas with zero listings."""
-    # TODO (Task 2c): Find neighborhoods in LEFT table (`areas a`) with NO matching rows in `listings l`
-    # Hint:
-    #   FROM areas a LEFT JOIN listings l ON a.area_id = l.area_id WHERE l.listing_id IS NULL;
-    #   Should return Bahria Town!
-    raise NotImplementedError("Task 2c: Implement query_empty_areas() in housing_service.py")
+    sql = """
+        SELECT
+            a.area_id,
+            a.area_name,
+            a.zone
+        FROM areas AS a
+        LEFT JOIN listings AS l ON a.area_id = l.area_id
+        WHERE l.listing_id IS NULL
+        ORDER BY a.area_name ASC
+    """
+    with _read_only_connection(db_path) as conn:
+        return pd.read_sql_query(sql, conn)
 
 
 def find_similar_homes(
