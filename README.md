@@ -85,7 +85,7 @@ The ETL pipeline (`run_housing_etl`) validates inputs before transforming or loa
   - `find_similar_homes` validates features/targets/top_n, handles empty inputs and zero-span features, uses vectorized min-max scaling + Euclidean distance, clamps match scores to `0..100`, and breaks ties deterministically without mutating its input.
 - **`app.py`** is the Streamlit UI layer:
   - Runs the ETL on first launch (or when the DB is missing) and caches the report in `st.session_state`.
-  - Offers four views: Similar-Homes Matcher, Neighborhood SQL Explorer, Honest EDA Charts, and Raw vs Clean ETL Audit.
+  - Offers four views: Similar-Homes Matcher, Neighborhood SQL Explorer, Honest EDA Charts, and Raw vs Clean ETL Audit (side-by-side raw/clean listings, a refreshed quality report, and a one-click idempotent re-run).
   - All three charts use a zero-based value axis where required, show value labels on bars, title the scatter legend `"Neighborhood"`, and include a plain-English **"How to read"** caption.
 - **`tests/`** contains the provided acceptance tests plus validation/regression tests for bad schemas, conflicting duplicates, unmapped areas, null preservation, idempotency, SQL parameter validation, empty/zero-span matcher cases, deterministic ties, and raw-file immutability.
 

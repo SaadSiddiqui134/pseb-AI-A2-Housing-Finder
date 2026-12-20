@@ -209,12 +209,32 @@ elif active_view == "3. Honest EDA Charts (Task 4)":
 
 else:
     st.subheader("Raw vs Clean ETL Audit")
+
+    if st.session_state.pop("etl_rerun_message", None) is not None:
+        st.success("ETL re-ran cleanly! Tables and report refreshed with identical row counts.")
+
     if st.button("Re-Run Repeatable ETL Pipeline", type="primary"):
         _, fresh_report = run_housing_etl(areas_raw_df, listings_raw_df, DB_PATH)
         st.session_state["housing_report"] = fresh_report
-        st.success("ETL re-ran cleanly! Row counts remain identical.")
-    left_col, right_col = st.columns([2, 1])
-    with left_col:
+        st.session_state["etl_rerun_message"] = "ETL re-ran cleanly!"
+        st.rerun()
+
+    st.markdown("#### Raw vs Clean Listings")
+    raw_col, clean_col = st.columns(2, gap="large")
+    with raw_col:
+        st.markdown("**Raw Listings (`data/raw/listings_raw.csv`)**")
+        st.caption(
+            f"{len(listings_raw_df)} rows — original messy neighborhood names, duplicate H101, "
+            "invalid prices (`-2.5`, `999.0`), and blank `year_built` cells."
+        )
         st.dataframe(listings_raw_df, use_container_width=True, hide_index=True)
-    with right_col:
-        st.json(report)
+    with clean_col:
+        st.markdown("**Clean Listings (`data/cleaned/karachi_housing.db`)**")
+        st.caption(
+            f"{len(listings_df)} rows — deduplicated, normalized neighborhoods joined with `zone`, "
+            "invalid prices removed, and blank `year_built` kept as `NULL`."
+        )
+        st.dataframe(listings_df, use_container_width=True, hide_index=True)
+
+    st.markdown("#### Data Quality Report")
+    st.json(report)
