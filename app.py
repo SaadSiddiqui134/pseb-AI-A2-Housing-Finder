@@ -117,34 +117,95 @@ elif active_view == "2. Neighborhood SQL Explorer":
 
 elif active_view == "3. Honest EDA Charts (Task 4)":
     st.subheader("Karachi Housing Market Charts")
-    st.info("Complete **Task 4** below inside `app.py` to render all 3 honest charts + 'How to read' boxes!")
-
-    # =========================================================================
-    # STUDENT TASK 4 WORKSPACE (Fill in the 3 charts below!)
-    # =========================================================================
     sns.set_theme(style="whitegrid")
 
-    # TODO (Task 4a): Bar Chart 1 — Median Price (PKR Crore) by Neighborhood (start y-axis at 0!)
-    # Hint:
-    #   median_by_area = listings_df.groupby("area_name", as_index=False)["price_crore"].median().sort_values("price_crore", ascending=False)
-    #   fig, ax = plt.subplots(figsize=(6, 4))
-    #   sns.barplot(data=median_by_area, x="area_name", y="price_crore", hue="area_name", legend=False, ax=ax)
-    #   ax.set_ylim(0, median_by_area["price_crore"].max() * 1.2)
-    #   st.pyplot(fig); plt.close(fig)
-    #   st.info("**How to read:** ...")
+    # Bar Chart 1 — Median Price by Neighborhood (zero-based y-axis + value labels)
+    median_by_area = (
+        listings_df.groupby("area_name", as_index=False)["price_crore"]
+        .median()
+        .sort_values("price_crore", ascending=False)
+        .reset_index(drop=True)
+    )
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    sns.barplot(
+        data=median_by_area,
+        x="area_name",
+        y="price_crore",
+        hue="area_name",
+        palette="viridis",
+        legend=False,
+        ax=ax,
+    )
+    area_y_max = max(float(median_by_area["price_crore"].max()) * 1.2, 0.1)
+    ax.set_ylim(0, area_y_max)
+    ax.bar_label(ax.containers[0], fmt="%.2f Cr", padding=3, fontsize=9)
+    ax.set_title("Median Home Price by Neighborhood")
+    ax.set_xlabel("Neighborhood")
+    ax.set_ylabel("Median Price (PKR Crore)")
+    ax.tick_params(axis="x", rotation=20)
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+    st.info(
+        "**How to read:** Each bar shows the median asking price of homes in that neighborhood, "
+        "with the y-axis starting at 0 so bar heights stay proportional. Taller bars mean pricier "
+        "neighborhoods; medians are used instead of averages so a single typo listing cannot distort the chart."
+    )
 
-    # TODO (Task 4b): Bar Chart 2 — Median Price by Bedrooms (2 Bed, 3 Bed, 4 Bed, 5 Bed; start y-axis at 0!)
-    # Hint:
-    #   median_by_bed = listings_df.groupby("bedrooms", as_index=False)["price_crore"].median()
-    #   median_by_bed["bed_label"] = median_by_bed["bedrooms"].astype(str) + " Bed"
+    # Bar Chart 2 — Median Price by Bedrooms (zero-based y-axis)
+    median_by_bed = listings_df.groupby("bedrooms", as_index=False)["price_crore"].median()
+    median_by_bed["bed_label"] = median_by_bed["bedrooms"].astype(int).astype(str) + " Bed"
+    bed_order = (
+        median_by_bed.sort_values("bedrooms")["bed_label"].tolist()
+    )
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    sns.barplot(
+        data=median_by_bed,
+        x="bed_label",
+        y="price_crore",
+        order=bed_order,
+        hue="bed_label",
+        palette="Blues_d",
+        legend=False,
+        ax=ax,
+    )
+    bed_y_max = max(float(median_by_bed["price_crore"].max()) * 1.2, 0.1)
+    ax.set_ylim(0, bed_y_max)
+    ax.bar_label(ax.containers[0], fmt="%.2f Cr", padding=3, fontsize=9)
+    ax.set_title("Median Home Price by Bedrooms")
+    ax.set_xlabel("Bedrooms")
+    ax.set_ylabel("Median Price (PKR Crore)")
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+    st.info(
+        "**How to read:** Each bar shows the median price for homes with that number of bedrooms, "
+        "with the y-axis starting at 0. Taller bars mean larger homes cost more; compare bars of the "
+        "same height carefully because neighborhood mix can differ between bedroom counts."
+    )
 
-    # TODO (Task 4c): Scatter Plot 3 — Area (Sq Ft) vs Price (PKR Crore), colored by Neighborhood
-    # Hint:
-    #   fig, ax = plt.subplots(figsize=(10, 4.5))
-    #   sns.scatterplot(data=listings_df, x="sqft", y="price_crore", hue="area_name", s=110, ax=ax)
-    #   ax.legend(title="Neighborhood", loc="upper left")
-    #   st.pyplot(fig); plt.close(fig)
-    #   st.info("**How to read:** Every dot is 1 home. Further right = bigger; higher up = pricier.")
+    # Scatter Plot 3 — Sq Ft vs Price (PKR Crore), colored by Neighborhood
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    sns.scatterplot(
+        data=listings_df,
+        x="sqft",
+        y="price_crore",
+        hue="area_name",
+        s=110,
+        ax=ax,
+    )
+    ax.set_title("Home Size vs Price by Neighborhood")
+    ax.set_xlabel("Area (Sq Ft)")
+    ax.set_ylabel("Price (PKR Crore)")
+    ax.legend(title="Neighborhood", loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0)
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+    st.info(
+        "**How to read:** Every dot is 1 home. Further right = bigger; higher up = pricier. "
+        "Dots are colored by neighborhood so you can compare size-for-money across areas; "
+        "a cluster near the top-left would mean smaller homes asking high prices."
+    )
 
 else:
     st.subheader("Raw vs Clean ETL Audit")
