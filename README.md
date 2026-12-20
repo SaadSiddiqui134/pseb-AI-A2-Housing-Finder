@@ -41,6 +41,56 @@
 
 ---
 
+## Data Quality & Validation Rules
+
+The ETL pipeline (`run_housing_etl`) validates inputs before transforming or loading anything:
+
+- **Schema contract:** `areas_df` must have `area_id, area_name, zone`; `raw_listings_df` must have all 8 raw listing columns. Missing columns fail fast with `DataValidationError`.
+- **Areas validation:** no missing/blank IDs, names, or zones; `area_id` and `area_name` must be unique.
+- **Listings validation:** no missing/blank IDs, titles, or raw area strings; numeric columns must be numeric and finite; `bedrooms`, `baths`, and `sqft` must be whole positive numbers; non-blank `year_built` must be a whole calendar year between `1900` and next year.
+- **Duplicate policy:** exact duplicate `listing_id` rows are removed and counted (`duplicates_removed`). Conflicting duplicates (same ID, different values) raise an error instead of silently picking one.
+- **Neighborhood normalization:** `area_raw` is stripped, lowercased, and mapped through `AREA_MAP`; any unmapped value raises an error listing the offending values.
+- **Price cleaning:** rows with `price_crore <= 0` are dropped and counted (`negative_prices_dropped`). On the remaining rows, prices above the Tukey upper fence `Q3 + 1.5 * IQR` are dropped and counted (`outlier_prices_dropped`).
+- **No silent data loss:** blank `year_built` values are preserved as nullable integers (SQL `NULL`) and counted (`missing_year_built_kept`); blind `dropna()` is never used.
+- **Output validation:** clean listings must have unique `listing_id`, valid foreign-key `area_id` values, and positive prices before loading.
+
+### Quality Report Schema (`data/cleaned/quality_report.json`)
+
+```json
+{
+  "raw_listings": 23,
+  "duplicates_removed": 1,
+  "negative_prices_dropped": 1,
+  "outlier_prices_dropped": 1,
+  "missing_year_built_kept": 4,
+  "clean_listings": 20
+}
+```
+
+### Storage & Idempotency
+
+- Clean tables `areas` (6 rows) and `listings` (20 rows) are loaded into `data/cleaned/karachi_housing.db`.
+- Writes are atomic: the SQLite DB and quality report are written to temporary files in the target directory and swapped into place with `os.replace`.
+- Re-running the pipeline produces identical tables, reports, and row counts.
+- `data/cleaned/` is generated at runtime and ignored by git; `data/raw/` is never modified.
+
+---
+
+## Architecture & Backend Practices
+
+- **`housing_service.py`** is the service/backend layer:
+  - Pure validation/transformation is separated from persistence (`_write_sqlite_atomic`, `_write_json_atomic`) and read queries.
+  - SQLite reads use read-only connections (`mode=ro`), explicit column lists, deterministic `ORDER BY` clauses, and context-managed connections.
+  - All query parameters use placeholders (`HAVING COUNT(l.listing_id) >= ?`); user input is validated and never interpolated into SQL.
+  - `find_similar_homes` validates features/targets/top_n, handles empty inputs and zero-span features, uses vectorized min-max scaling + Euclidean distance, clamps match scores to `0..100`, and breaks ties deterministically without mutating its input.
+- **`app.py`** is the Streamlit UI layer:
+  - Runs the ETL on first launch (or when the DB is missing) and caches the report in `st.session_state`.
+  - Offers four views: Similar-Homes Matcher, Neighborhood SQL Explorer, Honest EDA Charts, and Raw vs Clean ETL Audit.
+  - All three charts use a zero-based value axis where required, show value labels on bars, title the scatter legend `"Neighborhood"`, and include a plain-English **"How to read"** caption.
+- **`tests/`** contains the provided acceptance tests plus validation/regression tests for bad schemas, conflicting duplicates, unmapped areas, null preservation, idempotency, SQL parameter validation, empty/zero-span matcher cases, deterministic ties, and raw-file immutability.
+
+---
+
 ## Quick Start & Verification
 ```bash
 # 1. Activate the project virtual environment (Python 3.12)
@@ -48,8 +98,8 @@ source .venv/bin/activate
 #    To recreate it from scratch:
 #    python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-# 2. Run automated tests (all 3 should turn green once Tasks 1-3 are complete!)
-pytest -v tests/test_housing.py
+# 2. Run the full automated test suite
+pytest -v
 
 # 3. Launch your Streamlit app
 streamlit run app.py

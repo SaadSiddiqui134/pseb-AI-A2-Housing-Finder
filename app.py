@@ -1,7 +1,7 @@
 """
 Take-Home Exercise Starter: Karachi Housing Finder (Streamlit UI)
 =================================================================
-Run: streamlit run week2/day2/04_takehome_karachi_housing/app.py
+Run: streamlit run app.py
 
 REAL-WORLD PROBLEM STATEMENT:
 - A Karachi property portal receives messy housing listings with inconsistent neighborhood
@@ -51,7 +51,7 @@ try:
     listings_df = query_all_listings(DB_PATH)
 except NotImplementedError as todo_err:
     st.warning(f"**Starter TODO:** {todo_err}")
-    st.info("Open `week2/day2/04_takehome_karachi_housing/housing_service.py` and follow the `# TODO` hints.")
+    st.info("Open `housing_service.py` and follow the `# TODO` hints.")
     with st.expander("Preview Untouched Raw Data (`data/raw/`)", expanded=True):
         st.dataframe(listings_raw_df, use_container_width=True, hide_index=True)
     st.stop()

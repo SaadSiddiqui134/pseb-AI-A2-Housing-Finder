@@ -2,7 +2,7 @@
 Take-Home Exercise Starter: Pure Pandas + NumPy + SQLite service
 ================================================================
 Fill in each `# TODO` below using the hints, then verify with:
-  pytest -v week2/day2/04_takehome_karachi_housing/tests/test_housing.py
+  pytest -v
 """
 
 from contextlib import closing
