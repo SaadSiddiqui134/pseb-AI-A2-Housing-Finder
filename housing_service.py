@@ -383,6 +383,17 @@ def query_empty_areas(db_path: Path) -> pd.DataFrame:
         return pd.read_sql_query(sql, conn)
 
 
+def _positive_number(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise TypeError(f"{name} must be a number, got {type(value).__name__}")
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError(f"{name} must be finite, got {value}")
+    if number <= 0:
+        raise ValueError(f"{name} must be > 0, got {value}")
+    return number
+
+
 def find_similar_homes(
     listings_df: pd.DataFrame,
     target_bedrooms: int,
@@ -394,21 +405,58 @@ def find_similar_homes(
     Task 3: Rank the closest matching Karachi homes by [bedrooms, sqft, price_crore].
     Uses min-max scaling (0..1) + Euclidean distance (`np.linalg.norm(home_vec - target_vec)`).
     """
-    # TODO (Task 3): Implement min-max scaling + Euclidean distance matching
-    # Hints:
-    #   1. Convert MATCH_FEATURE_COLS to a 2D float NumPy array:
-    #        raw_matrix = listings_df[MATCH_FEATURE_COLS].to_numpy(dtype=np.float64)
-    #   2. Min-max scale columns to 0..1:
-    #        col_min = raw_matrix.min(axis=0)
-    #        col_max = raw_matrix.max(axis=0)
-    #        safe_span = np.where(col_max - col_min == 0, 1.0, col_max - col_min)
-    #        norm_matrix = (raw_matrix - col_min) / safe_span
-    #   3. Scale target vector with the EXACT same col_min and safe_span:
-    #        target_raw = np.array([float(target_bedrooms), float(target_sqft), float(target_price_crore)])
-    #        target_norm = (target_raw - col_min) / safe_span
-    #   4. Compute distance per home: dist = float(np.linalg.norm(norm_matrix[i] - target_norm))
-    #   5. Convert distance to 0..100% match score:
-    #        max_dist = float(np.sqrt(len(MATCH_FEATURE_COLS)))
-    #        match_pct = round(max(0.0, 1.0 - dist / max_dist) * 100, 1)
-    #   6. Attach `ranked["match_pct"] = match_scores`, sort descending, return `.head(top_n)`.
-    raise NotImplementedError("Task 3: Implement find_similar_homes() in housing_service.py")
+    _require_dataframe(listings_df, "listings_df")
+    _require_columns(listings_df, MATCH_FEATURE_COLS, "listings_df")
+    top_n = _positive_int(top_n, "top_n")
+    target_values = np.array(
+        [
+            _positive_number(target_bedrooms, "target_bedrooms"),
+            _positive_number(target_sqft, "target_sqft"),
+            _positive_number(target_price_crore, "target_price_crore"),
+        ],
+        dtype=np.float64,
+    )
+
+    if listings_df.empty:
+        empty_result = listings_df.copy()
+        empty_result["match_pct"] = pd.Series(dtype=np.float64)
+        return empty_result
+
+    try:
+        raw_matrix = listings_df.loc[:, MATCH_FEATURE_COLS].to_numpy(dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise DataValidationError("MATCH_FEATURE_COLS must contain numeric values") from exc
+
+    if not np.isfinite(raw_matrix).all():
+        raise DataValidationError("MATCH_FEATURE_COLS must contain only finite, non-missing numeric values")
+
+    col_min = raw_matrix.min(axis=0)
+    col_max = raw_matrix.max(axis=0)
+    safe_span = np.where(col_max - col_min == 0, 1.0, col_max - col_min)
+    norm_matrix = (raw_matrix - col_min) / safe_span
+    target_norm = (target_values - col_min) / safe_span
+
+    distances = np.linalg.norm(norm_matrix - target_norm, axis=1)
+    max_dist = float(np.sqrt(len(MATCH_FEATURE_COLS)))
+    match_scores = np.round(np.clip(1.0 - distances / max_dist, 0.0, 1.0) * 100.0, 1)
+
+    ranked = listings_df.copy()
+    ranked["match_pct"] = match_scores
+    ranked["_distance"] = distances
+    ranked["_original_order"] = np.arange(len(ranked))
+
+    sort_columns = ["match_pct", "_distance"]
+    sort_ascending = [False, True]
+    if "listing_id" in ranked.columns:
+        sort_columns.append("listing_id")
+        sort_ascending.append(True)
+    sort_columns.append("_original_order")
+    sort_ascending.append(True)
+
+    ranked = (
+        ranked.sort_values(sort_columns, ascending=sort_ascending, kind="mergesort")
+        .drop(columns=["_distance", "_original_order"])
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+    return ranked
