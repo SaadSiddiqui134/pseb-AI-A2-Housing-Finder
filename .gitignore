@@ -1,0 +1,19 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated ETL artifacts
+data/cleaned/
+
+# Environment / editor files
+.env
+.vscode/
+.idea/
+.DS_Store
